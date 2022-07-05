@@ -14,3 +14,15 @@
      source gpAux/gpdemo/gpdemo-env.sh
      psql postgres
 ```
+
+
+#### gpdb::GetAggIntermediateResultType
+- get_agg_transtype
+
+参考:
+- https://www.postgresql.org/docs/11/catalog-pg-aggregate.html
+
+### Documents
+ - https://docs.microsoft.com/en-us/sql/tools/dta/tutorial-database-engine-tuning-advisor?view=sql-server-ver15
+ - Inside the SQL server Optimizer
+ - Vertica: https://www.vertica.com/docs/9.2.x/HTML/Content/Authoring/AnalyzingData/AggregatedData/ExpressionsAggregateData.htm?tocpath=Analyzing%20Data%7CData%20Aggregation%7CPre-Aggregating%20Data%20in%20Projections%7CAggregating%20Data%20Through%20Expressions%7C_____0
