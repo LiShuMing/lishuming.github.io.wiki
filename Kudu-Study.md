@@ -62,6 +62,162 @@ RaftConsensus::NonTxRoundReplicationFinished
 - RaftConsensus
 - RaftConsensus::Replicate
 
+
+# Raft协议
+
+## Raft论文学习
+[RAFT: In Search of an Understandable Consensus Algorithm (Extended Version). Ongaro & Ousterhout.](http://ramcloud.stanford.edu/raft.pdf)
+
+Server上持久化的状态信息：
+- 在响应RPC请求前在稳定存储上(stable storage)更新的信息：
+  - currentTerm: server上最新的term(在每台机器上初始化时为0，单调递增)
+  - votedFor: 在当前term下获取到的投票candidateId(如果没有，则为null)
+  - log[]: 日志信息(wal)，每条日志包含状态机的命令信息+leader收到命令时的term；
+- 在所有servers上的易变状态(volatile state):
+  - commitIndex: commit的log entry的最大索引(初始化为0，单调递增)
+  - lastApplied: 应用到状态机时的log entry的最大索引(初始化为0， 单调递增)
+- 在leader上的易变状态(volatile state): 
+  - nextIndex[]: 针对每台server，需要更新的下一个log entry的索引信息(在leader中初始化的Index + 1)
+  - matchIndex[]: 针对每台server，将要同步到server的最大log entries索引(初始化为0，单调递增)
+
+AppendEntries RPC
+- 使用场景： Leader同步log entries时触发/心跳时
+  - 输入参数：
+    - term: leader的term
+    - leaderId: follower用于重定向到leader
+    - prevLogIndex: 在当前处理的log entry前的索引
+    - prevLogTerm: prevLogIndex对应的term
+    - entries[]: 需要保存的log信息(心跳时为空；效率期间可以一次发送多个)
+    - leaderCommit: leader的commitIndex
+  - 输出结果：
+    - term: 当前的term，用于leader更新自己
+    - success: 当follower包含prevLogIndex和prevLogTerm时返回true
+- 接受者实现逻辑：
+  - 如果term < currentTerm，返回false
+  - 如果log中不包含prevLogIndex/prevLogTerm， 返回false
+  - 如果log entry同已有log冲突(相同的log index但是不同的term)，删除已有的log entry以及后续的；
+  - 追加log中不包含的所有新的log entry;
+  - 如果leaderCommit > commitIndex, 设置commitIndex=min(leaderCommit, 最新log的index)
+
+
+RequestVote RPC
+- 使用场景： 候选者进行投票时
+  - 参数：
+    - term: 候选者的term
+    - candidateId: 候选者的请求vote
+    - lastLogIndex: 候选者最新的log索引
+    - lastLogTerm: 候选者log的最新term
+  - 结果：
+    - term: currentTerm，用于候选者更新自己
+    - voteGranted: 如果候选者获取到投票，则为true
+- 接受者实现逻辑：
+  - 如果term < currentTerm，返回false
+  - 如果votedFor为null/candidateId，并且候选者的log至少是接受者的log(候选者的信息全)，则投票；
+
+适合所有Sever的规则
+- 针对所有的规则
+  - 如果commitIndex > lastApplied，增加lastApplied，引用log[lastApplied]到状态机；
+  - 如果请求/响应中term > currentTerm，设置currentTerm = term，并将该server切换为follower
+- Followers
+  - 只响应candidates和leader的请求
+  - 当选举超时(没有从当前leader中收到AppendEntries命令或者向候选者选举超时)，该follower转换为candidate
+- Candidates
+  - 一旦转换为candidate，则开始进行选举：
+    - 增加currentTerm
+    - 给自己投票
+    - 重置选举计时器
+    - 向其他各个server发送RequestVote请求
+  - 如果收到集群中的大多数机器的投票：成为leader
+  - 如果从新leader中收到AppendEntries请求，转换为follower
+  - 如果选举超时，重新开启选举
+- Leaders
+  - 刚选举成功，发送AppendEntries（空数据，类似心跳）到其他server，在空闲周期内重复进行，以避免选举超时；
+  - 如果收到client的“追加log entry到本地log”的命令， 发送该log entry之后的entry到状态机
+  - 如果last log index >= follower的 nextIndex，则发送该follower从该nextIndex起之后的log entry:
+    - 如果成功，更新follower的nextIndex和matchIndex；
+    - 如果失败，因为log的不一致性，nextIndex递减并重试；
+  - 如果存在N >= commitIndex， 同时大多数机器matchIndex[i] >= N 并且log[N].term = currentTerm， 则设置commintIndex=N
+
+## Raft在Kudu中的实现
+名词解释
+- TabletReplica: tablet在raft协议中的一个副本；
+- TabletMetadata: 可以用来描述一个tablet的`block tracking`元信息；
+- ConsensusMetadata: 提供read/write和持久化raft协议相关的元信息方法；
+- TabletBootstrap: tablet初始化、启动相关方法类，同时调用raft协议相关方法；
+- TransactionState: 事务状态
+    - WriteTransactionState: 应用于insert/mutate的事务状态，该类包含事务中相关的变量：
+        - 解码后的数据；
+        - 行锁引用；
+        - 该operation执行完毕后的结果引用；
+- TransactionDriver: 在raft协议中充当leader的角色的，事务驱动者；
+- RaftConsensus: 一次raft协议交互
+- Peer
+
+在Kudu中，Raft协议的使用有两处：
+- master之间
+- tablet之间
+    - 在`TSTabletManager::Init`初始化时，会初始化`InitLocalRaftPeerPB`
+
+tablet_service(TabletServerService协议)
+- TabletServiceImpl::Write:
+    - 基于tablet_manager查询该tablet_id所在的replica
+    - 根据请求token判断是否有insert/update/delete的权限；
+    - 写入前校验memory的软限，进行熔断策略；
+    - 构造`WriteTransactionState`写入状态, 并调用`TabletReplica::SubmitWrite`方法提交状态；
+        - 生成`TransactionDriver`，并调用`TransactionDriver::ExecuteAsync`方法执行写入任务；
+        - (Prepare阶段)TransactionDriver::Prepare
+        - RaftConsensus::Replicate
+            - leader先通过双队列写入log中，堆栈信息：
+                - RaftConsensus::AppendNewRoundToQueueUnlocked
+                - PeerMessageQueue::AppendOperations
+                - LogCache::AppendOperations
+                - Log::AsyncAppendReplicate
+                - Log::AsyncAppend
+                - Log::AppendThread::Wake
+            - 调用`PeerManager::SignalRequest`通知follower
+                - PeerManager::SignalRequest: 遍历所有的peer，逐一调用`Peer::SignalRequest`
+                - Peer::SendNextRequest
+                - Peer::ProcessResponse
+                - Peer::DoProcessResponse
+                - PeerMessageQueue::ResponseFromPeer:处理peer返回的结果；
+        - (Apply阶段)TransactionDriver::ApplyAsync
+            - TransactionDriver::ApplyTask
+            - Tablet::ApplyRowOperations
+            - Tablet::ApplyRowOperation
+- TabletServiceImpl::Scan:
+
+    - 
+
+ConsensusBootstrapInfo
+- TSTabletManager::OpenTablet
+    - BootstrapTablet：初始化Tablet
+        - TabletBootstrap::Bootstrap
+        - TabletBootstrap::OpenTablet:启动tablet
+        - TabletBootstrap::RunBootstrap: 初始化`last_id` 和 `last_committed_id`，
+    - `replica->Start`: tablet开始运行
+        - consensus_->Start: 开始执行raft协议
+        - RaftConsensus::Start
+            - PeerMessageQueue
+                - QueueState: queue_state_
+                    - next_index: 下一个发送给peer的index
+                    - last_received：
+                    - last_known_committed_index
+                    - last_exchange_status
+                    - peer_pb
+                    - active_config: raft peer配置信息
+            - PeerManager
+                - tablet_id_: tablet id
+                - peers_:  管理着相关联的多个peers
+                - log_: wal日志
+                - queue_: PeerMessageQueue队列
+            - ReportFailureDetected 
+                - RaftConsensus::StartElection
+                - RaftConsensus::ElectionCallback
+                - RaftConsensus::DoElectionCallback
+
+
+Peer::SendNextRequest
+
 ### MVCC
 MvccSnapshot
 MemRowSet: 每行需维护带有时间戳的链表；
