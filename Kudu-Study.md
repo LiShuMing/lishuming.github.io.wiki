@@ -1,4 +1,130 @@
 
+### Tablet
+- ApplyRowOperations
+  - BulkCheckPresence
+    - CheckRowPresent 
+  - ApplyRowOperation
+    - FindRowSetsToCheck
+    - CheckRowPresent
+    - 开始写入
+      - InsertOrUpsertUnlocked
+        - MemRowSet::MutateRow
+        - MemRowSet::Insert
+      - MutateRowUnlocked
+      - 
+Compaction::ApplyMutationsAndGenerateUndos
+
+
+### WAL
+- AsyncAppendCommit
+- Log::AppendThread::HandleBatches
+Log::GC
+
+文件系统
+
+- Tablet::FlushUnlocked
+- Tablet::DoMergeCompactionOrFlush
+-  DiskRowSetWriter::Open
+  -  MultiColumnWriter
+- DeltaFileWriter  
+
+- FsManager::Open
+- FsManager::CreateNewBlock
+
+
+### Cache
+LogCache::AppendOperations
+
+LocalTabletWriter(test)
+
+
+### Raft
+
+TabletServiceImpl::Write
+TabletReplica::SubmitWrite
+OpDriver::ApplyTask
+
+OpState 
+WriteOp::Prepare
+- Tablet::AcquireRowLocks
+- WriteOpState::AcquireRowLocks
+
+WriteOp::Apply
+
+Log::AsyncAppendCommit
+
+ApplyRowOperations
+Tablet::ApplyRowOperations
+
+RaftConsensus::NonTxRoundReplicationFinished
+
+
+- RaftConsensus
+- RaftConsensus::Replicate
+
+### MVCC
+MvccSnapshot
+MemRowSet: 每行需维护带有时间戳的链表；
+DiskRowSet: 
+
+---
+
+
+RowSet:
+- MemRowSet
+  - MemRowSet在内存中是一颗B+ Tree的结构，叶子节点负责存储key和相应的数据value，每个叶子节点间由next指针进行连接。
+  - 数据在叶子节点中是key排序的，每一个key对应的value中负责存储对应的数据以及修改。
+  - 对同一个key的数据的修改会通过mutation的next指针进行连接，即类似于append的模式，记录时会打上相应时戳，可以方便Mvcc的版本管理。
+  - 当MemRowSet数据刷入磁盘时会对同一个Key的value进行修改的apply并且生成对应的UNDO 记录。
+
+- DeltaMemRowSet
+  - 当发生对DiskRowSet中数据的修改时，不能添加到MemRowSet上，而是添加到DeltaMemStore上;
+  - DeltaMemStore和MemRowSet结构类似，只是两者负责的主键范围不一致，DeltaMemStore负责的主键范围已经固定为DiskRowSet的Base data中的主键，所以其不会有插入(Insert)的操作，但会有Update操作。而MemRowSet中负责的主键范围是随着新插入的数据而改变的。
+  - DeltaMemStore同样是一颗B+ Tree，叶子节点存储的key不是table的主键，而是由对应的table的主键在DiskRowSet的行号rowid和修改操作的时戳timestamp共同组成，value存储的是这次修改信息。DeltaMemStore与MemRowSet一样也会在后台刷入磁盘，其形成REDO Delta文件。
+
+- DiskRowSet
+  - CFleSet
+    - BaseData
+      - 每列数据对应一个CFile
+    - BloomFile
+      - 对应一个CFile
+    - AdhocIndex
+      - 仅针对复合主键，对应一个CFile
+  - Delta Files
+    - UndoFile
+      - 负责存储对Base data的历史应用修改，用于回滚操作;
+      - （也可以对应多个）对应一个CFile；
+    - RedoFile
+      - 负责存储对Base data未应用修改，用于获取新数据;
+      - 可以由多个，每个对应一个CFile；
+        - 其内部是行式存储，每一行数据为key和对应的修改信息(同样适用有UndoFile);
+        - 除了主要的修改操作的数据外，UNDO/REDO Delta还存储了对于此部分修改的一个描述数据，其主要记录了此部分修改中的最大最小时戳，删除操作个数，发生update的列的id等;
+        - 这部分描述数据可以加快对DiskRowSet的扫描，例如在DiskRowSet的Base data中找到某个主键后，需要判断该主键的行是否被删除，需要遍历该DiskRowSet的所有REDO Delta，此时可以通过每个REDO Delta的DeltaStats数据中的delete_count快速判断该REDO Delta需不需要被扫描。
+
+TabletMetadata
+
+#### 同BigTable(HBase)的比较
+
+> 1. 一个指定key只会在出现在tablet的一个RowSet中；
+> 2. 磁盘数据的突变是基于数字格式的row_ids，而不是任意的key;
+> 3. 时间戳字段不是data 模型的一部分；
+
+# Raft协议
+
+# 读写流程梳理
+
+# CFile文件格式
+
+# MVCC实现
+
+# 参考：
+- Kudu基于Clion的构建：https://kudu.apache.org/docs/installation.html
+- Kudu已知的缺陷问题：https://kudu.apache.org/docs/known_issues.html
+- Kudu整体了解：https://kudu.apache.org/docs/schema_design.html
+- http://vertica-forums.com/viewtopic.php?f=48&t=345&start=10
+- http://vldb.org/pvldb/vol5/p1790_andrewlamb_vldb2012.pdf
+- http://www.packtpub.com/article/transaction-model-of-postgresql
+
 # Kudu Range Partition 实现分析
 
 # Kudu Master
