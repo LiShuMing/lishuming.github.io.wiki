@@ -1,9 +1,6 @@
-
+### Install
 测试环境构建：
 yum -y install sysstat
-
-- https://yuque.antfin-inc.com/hologres_internal/neqfiz/qnywky
-- https://yuque.antfin-inc.com/hologres_internal/neqfiz/hil5ah
 
 ### ChunksSorter
 - 列数量<= 3：基于列排序
@@ -265,8 +262,6 @@ eval_runtime_bloom_filters
 
 #### 存储
 
-
-
 ```
 // LoadChannelMgr -> LoadChannel -> TabletsChannel -> DeltaWriter
 // All dispatched load data for this backend is routed from this classc
@@ -279,19 +274,10 @@ RoutineLoadTaskExecutor
 StreamLoadExecutor
 
 TabletsChannel
-
-
-
 MemTableFlushExecutor
-- 
-
 DeltaWriter::flush_memtable_and_wait
-
 MemTable::flush
-
 DynamicCache
-
-
 UpdateManager
 DelVector
 
@@ -330,9 +316,6 @@ DeltaWriter
 
 
 _check_and_resolve_conflict
-
----
-
 - parallel_fragment_exec_instance_num
 
 - InternalService.thrift
