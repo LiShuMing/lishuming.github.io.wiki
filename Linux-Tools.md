@@ -1,45 +1,6 @@
 
-- https://github.com/torvalds/linux/blob/master/tools/perf/design.txt
-- Debug with GDB: https://developer.apple.com/library/archive/documentation/DeveloperTools/gdb/gdb/gdb_toc.html
-- https://developer.apple.com/library/archive/documentation/DeveloperTools/gdb/gdb/gdb_9.html
-- visualgdb: https://visualgdb.com/gdbreference/commands/x
-
 
 ### 常用工具
-关闭所有的jobs:
-kill -9 $(jobs -p)
-
-CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake ..
-
-
-### 评测工具
-sysbench
-speccpu
-fio
-iometer
-netperf
-TPC-X
-lmbench
-
-
-### 常用Linux命令收集
-```
-# 查看完整的命令行
-cat  /proc/17697/cmdline
-```
-### 火焰图
-```
-git clone https://github.com/brendangregg/FlameGraph.git
-
-sudo perf record -F 99  -g -p 188095 -- sleep 30 
-perf record --call-graph lbr -F 100 -t ${线程 ID} # -F 100 意味着1s进行100次采样, 100这个值实测对线上几乎没有影响.
-perf script > out.perf
-stackcollapse-perf.pl out.perf > out.folded && flamegraph.pl out.folded > kernel.svg
-```
-
-
-### TSAR
-- 参考： https://topic.atatech.org/articles/183117?spm=ata.21736010.0.0.6a1352b74bmXaD
 
 ```
 man proc
@@ -48,6 +9,36 @@ dd if=/boot/vmlinuz skip=$(grep -a -b -o -m 1 -e $'\x1f\x8b\x08\x00' /boot/vmlin
 
 # -M att表示按AT&T汇编语法进行反汇编。
 objdump -D -M att vmlinuzu > vmlinuzu_D.dis
+
+# 查看完整的命令行
+cat  /proc/17697/cmdline
+
+关闭所有的jobs:
+kill -9 $(jobs -p)
+
+CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake ..
+
+```
+
+### 评测工具
+```
+sysbench
+speccpu
+fio
+iometer
+netperf
+TPC-X
+lmbench
+```
+
+### 火焰图
+```
+git clone https://github.com/brendangregg/FlameGraph.git
+
+sudo perf record -F 99  -g -p 188095 -- sleep 30 
+perf record --call-graph lbr -F 100 -t ${线程 ID} # -F 100 意味着1s进行100次采样, 100这个值实测对线上几乎没有影响.
+perf script > out.perf
+stackcollapse-perf.pl out.perf > out.folded && flamegraph.pl out.folded > kernel.svg
 ```
 
 ### Top
@@ -90,13 +81,9 @@ p (*(*(niagara::query::SimpleRecordBatch*)(pending_record_batches_._M_impl._M_st
 
 ```
 
-### TSAR
-- https://man7.org/linux/man-pages/man5/proc.5.html
-
 ### GDB
 
 ```
-
 set logging file core_gdb_info.log
 set logging on
 
@@ -118,8 +105,7 @@ tar -cvf - ./TPCH/ |pigz -k > /tmp/pp1.gz
 
 ### systemtap
 
-LINUX
-
+---
 
 ## 1.工具概览
 图源：http://www.brendangregg.com/linuxperf.html
@@ -130,13 +116,15 @@ LINUX
 
 ### 2.1 网络连通性
 
+```
 #### 检查网络连通性(通过ping网关/对端网关/对端进行分段测试，通过tcpdump确认是否收到包)
 
 netstat -rn #查看网关，以0.0.0.0开始的行的gateway是默认网关
 ping 127.0.0.1 -s 64000 #指定packet size进行ping，一般应小于1ms
 sudo tcpdump -i eth2 icmp #抓ping的包
 
-####检查网卡状态
+#### 检查网卡状态
+
 ip addr show #state是否是UP
 ip link set eth0 up #启用被禁用的网卡
 ip route show
@@ -153,23 +141,29 @@ sudo tc qdisc show dev eth2
 
 ####telent检查端口连通性
 telnet 127.0.0.1 2376
+```
 
-###2.2 网络连接数
-
+### 2.2 网络连接数
+```
 netstat -n | awk '/^tcp/ {++S[$NF]} END {for(a in S) print a, S[a]}'
 ###2.3 网络流量
 sar -n DEV 1 #查看网卡流量，排查本地网卡是否有问题
 
 tsar –traffic #查看网络出入流量
+```
 
-###2.4 丢包重传
+### 2.4 丢包重传
+```
 tsar --tcp #查看retran，按照经验值健康网络应该在0 ~ 0.x
 ip -s link #显示所有网络接口统计数据
 ip -s -s link ls eth2 #显示特定网络接口统计数据
 
 ip命令详解：https://www.jellythink.com/archives/469
 tsar：https://github.com/alibaba/tsar
-###2.5 端口占用
+```
+
+### 2.5 端口占用
+```
 ####查看当前机器上进程监听的tcp端口，还会显示进程：users:(("downloader",pid=16201,fd=9))
 sudo ss -pl -t -s 
 ####查找打开某端口的进程
@@ -179,31 +173,38 @@ sudo lsof -i :port #列出使用某个端口的进程
 ss -o state FIN-WAIT-1 src :80 src :443 dst 192.168.25.100/24
 
 ss命令详解：https://www.cnblogs.com/ftl1012/p/ss.html
-##3. 磁盘IO
+```
+
+## 3. 磁盘IO
+
 一次磁盘io的旅程：https://blog.51cto.com/alanwu/1286553
 
-###3.1 空间
+### 3.1 空间
+```
 ####1.磁盘整体使用
 
 df   #空间情况
 df -i #inode是否满
-####2.寻找最大目录
 
+####2.寻找最大目录
 sudo du -sh --time /*
 sudo du -sh --time /home/*
 ......
-####3.查看磁盘是否为ssd
 
+####3.查看磁盘是否为ssd
 cat /sys/block/sda/queue/rotational #进行查看，返回值0即为SSD；返回1即为HDD
 lsscsi
-4.有时候df看到的磁盘空间使用率，和sudo du -sh 看到的不一致。
 
+4.有时候df看到的磁盘空间使用率，和sudo du -sh 看到的不一致。
 原因一般是因为存在大量被删除的问题，但是还处于open状态。可以通过如下命令找到这些被删除但是还没某些进程open的文件：
 
 sudo lsof -P -n | grep deleted 
 https://unix.stackexchange.com/questions/305049/linux-server-capacity-indicates-100-used-even-after-log-files-have-been-emptied
+```
 
 3.2 util
+
+```
 tsar --io -s util  -I sda #最近一天磁盘使用率
 tsar --io -s util -i 1 -l -I sdb #实时磁盘使用率
 
@@ -215,13 +216,18 @@ pidstat -d
 iodump
 
 blktrace
+```
 
 3.2.1 iostat
+
+```
 iostat -m -x 1 #以MB为单位每秒刷新一次
 
 iostat详解：https://chuansongme.com/n/1151503748524
+```
 
 3.2.2 blktrace
+```
 sudo blktrace -d /dev/sda6 -o - | blkparse -i - #实现块请求追踪
 
 ### 追踪并进行分析
@@ -243,8 +249,11 @@ http://www.178pt.com/254.html
 https://www.sohu.com/a/157462582_314773
 
 http://blog.chinaunix.net/uid-24774106-id-4096470.html
+```
+
 
 3.2.3 debugfs
+```
 3.2.3.1查找blktrace中的io请求对应的文件
 1.首先根据blktrace可以找到io对应的扇区
 
@@ -305,8 +314,10 @@ lsof -d descrip #列出文件描述符对应的文件信息
 lsof -d fd1-fd2 #根据文件描述符范围列出对应文件信息
 3.2.5 fdisk
 sudo fdisk -l /dev/sda
+```
 
 3.3 ext4
+```
 查看文件系统是否4k对齐:
 
 sudo dumpe2fs /dev/loop1 |grep "Block size"
@@ -319,8 +330,10 @@ debugfs：https://linux.die.net/man/8/debugfs
 debugfs: stat 1.log
 
 debugfs: ex -l 1.log
+```
 
-4.CPU
+### 4.CPU
+```
 查看cpu信息
 
 cat /proc/cpuinfo
@@ -342,7 +355,10 @@ top -p $cspid -H -b -n2 | grep " D " #看看有没有线程D住
 查看所有进程的cpu使用
 
 pidstat -u -p ALL #查看所有进程cpu使用
-5.内存
+```
+
+### 5.内存
+```
 5.1 内存占用
 free -g
 cat /proc/19312/smaps #查看虚拟内存地址空间
@@ -355,8 +371,10 @@ gperftools
 
 5.3 内存越界
 AddressSanitizer&ThreadSanitizer原理与应用
+```
 
-6. 进程
+### 6. 进程
+```
 6.1 进程状态异常
 1.pstack
 
@@ -392,13 +410,15 @@ top # P(根据cpu排序) M(根据内存排序) R(反向排序) H(显示线程)
 python：http://evans.io/legacy/posts/killing-child-processes-on-parent-exit-prctl/
 
 c：https://www.cnblogs.com/beixiaobei/p/9064815.html
+```
 
-7.性能profiling
+### 7.性能profiling
+
 perf ：http://www.brendangregg.com/perf.html
-
 gperftools：https://github.com/gperftools/gperftools
 
-8.系统日志
+### 8.系统日志
+```
 8.1 dmesg
 dmesg -T #显示友好时间
 sudo vim /var/log/messages
@@ -420,8 +440,10 @@ dmesg |grep -i "cpu" #网络相关
 /var/log/kern
 
 var/log目录日志详解：https://www.plesk.com/blog/featured/linux-logs-explained/
+```
 
-9.辅助工具
+### 9.辅助工具
+```
 9.1 awk
 1.统计log文件里面的各个操作的个数，并按照多少排序
 
@@ -513,4 +535,10 @@ split #将一个文件分割成多个
 join #
 find ./ -name "xxx*" | xargs cat > outpt.txt #合并多个文件到一个
 2.2 网络连接数
+````
 
+- https://github.com/torvalds/linux/blob/master/tools/perf/design.txt
+- Debug with GDB: https://developer.apple.com/library/archive/documentation/DeveloperTools/gdb/gdb/gdb_toc.html
+- https://developer.apple.com/library/archive/documentation/DeveloperTools/gdb/gdb/gdb_9.html
+- visualgdb: https://visualgdb.com/gdbreference/commands/x
+- https://man7.org/linux/man-pages/man5/proc.5.html
