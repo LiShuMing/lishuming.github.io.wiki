@@ -108,6 +108,7 @@ tar -cvf - ./TPCH/ |pigz -k > /tmp/pp1.gz
 ---
 
 ## 1.工具概览
+
 图源：http://www.brendangregg.com/linuxperf.html
 ![IMAGE](quiver-image-url/DE832C5F6D707F5D445523F7521BBFE0.jpg =1100x844)
 
@@ -191,7 +192,7 @@ sudo du -sh --time /*
 sudo du -sh --time /home/*
 ......
 
-####3.查看磁盘是否为ssd
+####3.2查看磁盘是否为ssd
 cat /sys/block/sda/queue/rotational #进行查看，返回值0即为SSD；返回1即为HDD
 lsscsi
 
@@ -332,7 +333,7 @@ debugfs: stat 1.log
 debugfs: ex -l 1.log
 ```
 
-### 4.CPU
+## 4.CPU
 ```
 查看cpu信息
 
@@ -357,7 +358,7 @@ top -p $cspid -H -b -n2 | grep " D " #看看有没有线程D住
 pidstat -u -p ALL #查看所有进程cpu使用
 ```
 
-### 5.内存
+## 5.内存
 ```
 5.1 内存占用
 free -g
@@ -373,7 +374,7 @@ gperftools
 AddressSanitizer&ThreadSanitizer原理与应用
 ```
 
-### 6. 进程
+## 6. 进程
 ```
 6.1 进程状态异常
 1.pstack
@@ -412,12 +413,12 @@ python：http://evans.io/legacy/posts/killing-child-processes-on-parent-exit-prc
 c：https://www.cnblogs.com/beixiaobei/p/9064815.html
 ```
 
-### 7.性能profiling
+## 7.性能profile
 
 perf ：http://www.brendangregg.com/perf.html
 gperftools：https://github.com/gperftools/gperftools
 
-### 8.系统日志
+## 8.系统日志
 ```
 8.1 dmesg
 dmesg -T #显示友好时间
@@ -442,7 +443,7 @@ dmesg |grep -i "cpu" #网络相关
 var/log目录日志详解：https://www.plesk.com/blog/featured/linux-logs-explained/
 ```
 
-### 9.辅助工具
+## 9.辅助工具
 ```
 9.1 awk
 1.统计log文件里面的各个操作的个数，并按照多少排序
@@ -474,6 +475,7 @@ x/nfu #help x查看具体用法
 list *addr #查看addr处指令对应的代码片段
 info symbol 0x400a46 #查看某地址对应的符号表信息
 info line *0x400a46 #查看某地址对应的代码行，类似addr2line
+
 9.3.2 非交互式获取所有线程bt
 gdb -q --batch --ex "set height 0" -ex "thread apply all bt full" [可执行文件] [core文件]
 除了通过-ex直接指定要运行的命令，还可以通过 -x gdb_cmd_file指定命令文件。
@@ -506,6 +508,7 @@ ulimit -c -f #查看core文件大小限制
 sysctl kernel.core_pattern #查看core文件保存路径
 gcore $PID #产生core文件
 readelf -a core.14391 #查看core文件信息
+
 9.4.2 core文件分析
 (gdb) thread apply all bt #查看所有线程堆栈
 (gdb) dump binary memory dump.bin 0x00007f3498000000 0x00007f34a0000000 #dump内存数据到文件
@@ -526,15 +529,6 @@ nm
 
 9.6 shell快捷键
 9.7 shell常用命令
-1.日志备份
-mkdir log_bakup
-ln *LOG* log_bakup/   #注意后面记得清理不使用的备份日志
-
-2.文件操作
-split #将一个文件分割成多个
-join #
-find ./ -name "xxx*" | xargs cat > outpt.txt #合并多个文件到一个
-2.2 网络连接数
 ````
 
 - https://github.com/torvalds/linux/blob/master/tools/perf/design.txt
