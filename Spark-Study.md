@@ -1,12 +1,15 @@
+## Issues
+- https://issues.apache.org/jira/browse/SPARK-27764
+- https://issues.apache.org/jira/browse/SPARK-27396
+- https://docs.google.com/document/d/1CSwFmZZKBsjiw8jemZXy2H783PSWXFvnXmepVYxTNa4
 
-
+## Documents
 https://www.slidestalk.com/bdp/Apache_Spark_BDP
 
-Query block: 有多个views/subqueries；
-
-- Move predict up,
+## AQE
 
 ### 实现原理（不考虑BroadCastJoin）
+
 #### DynamicPruningSubquery表达式的构建
 最关键的步骤是构造出包含`DynamicPruningSubquery`的`Filter`条件，生成条件如下：
 - 迭代Join条件，当join条件中存在EqualTo等值条件且等值条件相互依赖对侧的列时，针对每个EqualTo条件生成包含`DynamicPruningSubquery`的`Filter`条件；
