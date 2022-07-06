@@ -1,5 +1,5 @@
 
-### Query Executioin
+## Query Executioin
 
 #### BlockingJoinNode
 
@@ -26,3 +26,6 @@ hash-table
 	- value: 
 		- 指向slot（tuple-stream）的指针
 		- linked list的
+## Release Note
+### 4.1
+- https://impala.apache.org/docs/release-notes-4.1.html
